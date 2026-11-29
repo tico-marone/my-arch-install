@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import tomllib
 
-from .models import PackageGroup, PackageItem
+from .models import DesktopProfile, PackageGroup, PackageItem
 
 
 DEFAULT_CATALOG_PATH = Path(__file__).resolve().parents[2] / "config" / "packages.toml"
@@ -19,13 +19,42 @@ class PackageCatalog:
     groups: dict[str, PackageGroup]
     packages: tuple[PackageItem, ...]
 
+    def is_group_visible(self, group_id: str, profile: DesktopProfile) -> bool:
+        group = self.groups.get(group_id)
+        if group is None:
+            return False
+        return not (profile == "minimal" and group.desktop_only)
+
+    def is_package_visible(self, pkg: PackageItem, profile: DesktopProfile) -> bool:
+        return self.is_group_visible(pkg.group, profile)
+
+    def required_for(self, profile: DesktopProfile) -> set[str]:
+        return {
+            pkg.name
+            for pkg in self.packages
+            if pkg.required and self.is_package_visible(pkg, profile)
+        }
+
+    def default_selected_for(self, profile: DesktopProfile) -> set[str]:
+        selected: set[str] = set()
+        for pkg in self.packages:
+            if not self.is_package_visible(pkg, profile):
+                continue
+            if pkg.required:
+                selected.add(pkg.name)
+            elif profile == "minimal" and pkg.minimal_default:
+                selected.add(pkg.name)
+            elif profile == "kde" and pkg.default:
+                selected.add(pkg.name)
+        return selected
+
     @property
     def required_names(self) -> set[str]:
-        return {pkg.name for pkg in self.packages if pkg.required}
+        return self.required_for("kde")
 
     @property
     def default_selected_names(self) -> set[str]:
-        return {pkg.name for pkg in self.packages if pkg.required or pkg.default}
+        return self.default_selected_for("kde")
 
     def by_name(self, name: str) -> PackageItem | None:
         for pkg in self.packages:
@@ -50,6 +79,7 @@ def load_catalog(path: Path | None = None) -> PackageCatalog:
             title=str(group_data["title"]),
             description=str(group_data["description"]),
             locked=bool(group_data.get("locked", False)),
+            desktop_only=bool(group_data.get("desktop_only", False)),
         )
 
     packages: list[PackageItem] = []
@@ -62,15 +92,23 @@ def load_catalog(path: Path | None = None) -> PackageCatalog:
         if group_id not in groups:
             raise ValueError(f"Package {name!r} references unknown group {group_id!r}")
         seen_names.add(name)
+        default_val = bool(entry.get("default", False))
+        min_default = bool(
+            entry.get(
+                "minimal_default",
+                default_val if not groups[group_id].desktop_only else False,
+            )
+        )
         packages.append(
             PackageItem(
                 name=name,
                 repo=str(entry.get("repo", "extra")),
                 group=group_id,
                 required=bool(entry.get("required", False)),
-                default=bool(entry.get("default", False)),
+                default=default_val,
                 summary=str(entry["summary"]),
                 reason=str(entry["reason"]),
+                minimal_default=min_default,
             )
         )
 

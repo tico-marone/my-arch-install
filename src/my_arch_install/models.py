@@ -4,14 +4,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from .zsh_setup import ZSH_STACK_PACKAGES
+
+if TYPE_CHECKING:
+    from .catalog import PackageCatalog
 
 
 AurHelperChoice = Literal["none", "paru-bin", "paru"]
 MirrorMode = Literal["keep", "country", "worldwide"]
 ShellChoice = Literal["bash", "zsh"]
+DesktopProfile = Literal["kde", "minimal"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +26,7 @@ class PackageGroup:
     title: str
     description: str
     locked: bool = False
+    desktop_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +40,7 @@ class PackageItem:
     default: bool
     summary: str
     reason: str
+    minimal_default: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,7 +158,8 @@ class InstallConfig:
     boot_silent: bool = False
     boot_timeout: int = 3
 
-    # Shell, Options & AUR
+    # Profile, Shell, Options & AUR
+    desktop_profile: DesktopProfile = "kde"
     shell: ShellChoice = "bash"
     pacman: PacmanOptions = field(default_factory=PacmanOptions)
     mirrors: MirrorOptions = field(default_factory=MirrorOptions)
@@ -165,10 +172,29 @@ class InstallConfig:
     def effective_root_password(self) -> str:
         return self.user_password if self.same_root_password else self.root_password
 
-    def all_packages(self, catalog_required: set[str]) -> list[str]:
+    def apply_desktop_profile(self, profile: DesktopProfile, catalog: PackageCatalog) -> None:
+        """Switch desktop profile and reset curated selections to that profile's defaults."""
+        self.desktop_profile = profile
+        self.selected_curated_packages = set(catalog.default_selected_for(profile))
+
+    def all_packages(
+        self,
+        catalog_required: set[str],
+        catalog: PackageCatalog | None = None,
+    ) -> list[str]:
         """Return deduplicated, sorted list of packages to install via pacstrap."""
-        pkgs = set(catalog_required)
-        pkgs.update(self.selected_curated_packages)
+        required = (
+            catalog.required_for(self.desktop_profile)
+            if catalog is not None
+            else set(catalog_required)
+        )
+        pkgs = set(required)
+        for name in self.selected_curated_packages:
+            if catalog is not None:
+                item = catalog.by_name(name)
+                if item is not None and not catalog.is_package_visible(item, self.desktop_profile):
+                    continue
+            pkgs.add(name)
         pkgs.update(self.custom_packages.keys())
 
         if self.shell == "zsh":

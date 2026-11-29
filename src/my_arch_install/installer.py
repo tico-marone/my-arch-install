@@ -239,7 +239,7 @@ class PacmanProgressTracker:
 STEP_TITLES = (
     "Partition and format target SSD (ESP + ext4)",
     "Mount target filesystems",
-    "Install base system, kernel, and KDE Plasma",
+    "Install base system, drivers, and selected packages",
     "Configure localization, identity, shell, zram, and initramfs",
     "Install and configure systemd-boot",
     "Install AUR helper and clean up target system",
@@ -393,7 +393,8 @@ class ArchInstaller:
         )
 
     def _step_pacstrap_packages(self, idx: int) -> None:
-        packages = self.config.all_packages(self.catalog.required_names)
+        required = self.catalog.required_for(self.config.desktop_profile)
+        packages = self.config.all_packages(required, self.catalog)
 
         self._emit(idx, StepState.RUNNING, "Initializing base directory layout...", task_percent=2.0)
         self.runner.run(["pacstrap", "-K", str(TARGET_ROOT), "filesystem"])
@@ -437,7 +438,7 @@ class ArchInstaller:
             if not self.runner.dry_run:
                 temp_pacstrap_conf.write_text(rendered_pacman_conf, encoding="utf-8")
             else:
-                for pct, name in ((15.0, "base"), (35.0, "linux-zen"), (65.0, "plasma-desktop"), (90.0, "firefox")):
+                for pct, name in ((15.0, "base"), (35.0, "linux-zen"), (65.0, "mesa"), (90.0, "pipewire")):
                     self._emit(
                         idx,
                         StepState.RUNNING,
@@ -532,7 +533,9 @@ class ArchInstaller:
             self._configure_zsh_for_user(idx)
 
         self._emit(idx, StepState.RUNNING, "Enabling systemd services...", task_percent=95.0)
-        services = ["NetworkManager.service", "plasmalogin.service", "systemd-timesyncd.service"]
+        services = ["NetworkManager.service", "systemd-timesyncd.service"]
+        if self.config.desktop_profile == "kde":
+            services.append("plasmalogin.service")
         if self.config.pacman.enable_paccache_timer:
             services.append("paccache.timer")
         if self.config.mirrors.install_reflector_on_target:
@@ -543,7 +546,8 @@ class ArchInstaller:
         """Install curated Zsh, Starship, Atuin, Zinit, pkgfile, and git-delta config."""
         username = self.config.username
         home_target = TARGET_ROOT / "home" / username
-        all_pkgs = self.config.all_packages(self.catalog.required_names)
+        required = self.catalog.required_for(self.config.desktop_profile)
+        all_pkgs = self.config.all_packages(required, self.catalog)
 
         self._emit(idx, StepState.RUNNING, "Writing Zsh, Starship, and Atuin configs...", task_percent=82.0)
         self.runner.write_file(home_target / ".zshrc", ZSHRC_CONTENT)

@@ -19,6 +19,7 @@ from textual.widgets.option_list import Option, OptionDoesNotExist
 from .. import __version__
 from ..installer import STEP_TITLES, ArchInstaller
 from ..models import (
+    DesktopProfile,
     DiskInfo,
     PackageDetails,
     PreflightStatus,
@@ -155,7 +156,7 @@ class PreflightScreen(Screen[None]):
                         "Swap       : zram (zstd)\n"
                         "Kernel     : linux-zen\n"
                         "Bootloader : systemd-boot (UEFI)\n"
-                        "Desktop    : Minimal KDE Plasma (Wayland)",
+                        "Desktop    : Selectable (KDE Plasma / Minimal TTY)",
                         id="preflight-info",
                     )
 
@@ -879,7 +880,7 @@ class DiskScreen(Screen[None]):
 
 
 # ---------------------------------------------------------------------------
-# Screen 5: Unified System, Bootloader, Shell, AUR & Contextual Mirror Options
+# Screen 5: Unified System, Bootloader, Profile, Shell, AUR & Mirrors
 # ---------------------------------------------------------------------------
 
 
@@ -901,6 +902,17 @@ OPTION_HELP: dict[str, str] = {
         "Bootloader Timeout\n"
         "Cycles systemd-boot menu timeout in seconds (0 / 1 / 3 / 5 / 10).\n"
         "Set 0s to boot directly (hold Space during startup to open the menu)."
+    ),
+    "desktop:kde": (
+        "Minimal KDE Plasma (Wayland)\n"
+        "Installs curated KDE Plasma components, plasmalogin.service,\n"
+        "Intel HD 4000 drivers, PipeWire, and desktop utilities."
+    ),
+    "desktop:minimal": (
+        "Minimal TTY Install (No DE)\n"
+        "Boots directly to the Arch Linux TTY login prompt.\n"
+        "Includes Intel CPU/GPU stack (intel-ucode, mesa, libva-intel-driver),\n"
+        "PipeWire audio, NetworkManager, zram, and optional packages."
     ),
     "shell:bash": "Bash Shell\nStandard Arch Linux default login shell (/bin/bash).",
     "shell:zsh": (
@@ -973,7 +985,7 @@ class CountriesModal(ModalScreen[str | None]):
 
 
 class OptionsAndMirrorsScreen(Screen[None]):
-    """Step 5/7: Unified list of pacman.conf, systemd-boot, shell, AUR, and Reflector options."""
+    """Step 5/7: Unified list of pacman.conf, boot, profile, shell, AUR, and Reflector options."""
 
     BINDINGS = [Binding("escape", "go_back", "Back")]
 
@@ -1065,6 +1077,12 @@ class OptionsAndMirrorsScreen(Screen[None]):
                 "bold bright_cyan",
                 "Boot menu timeout (0s = instant)",
             ),
+            "desktop:kde": self._rad_prompt(
+                cfg.desktop_profile == "kde", "kde (Minimal KDE Plasma Wayland)"
+            ),
+            "desktop:minimal": self._rad_prompt(
+                cfg.desktop_profile == "minimal", "minimal (TTY + Drivers & Audio)"
+            ),
             "shell:bash": self._rad_prompt(cfg.shell == "bash", "bash (default)"),
             "shell:zsh": self._rad_prompt(cfg.shell == "zsh", "zsh (Zinit + Starship + fzf + Atuin)"),
             "aur:paru-bin": self._rad_prompt(cfg.aur_helper == "paru-bin", "paru-bin (prebuilt)"),
@@ -1103,6 +1121,10 @@ class OptionsAndMirrorsScreen(Screen[None]):
             Option("  BOOT (SYSTEMD-BOOT)", disabled=True),
             Option(prompts["boot:silent"], id="boot:silent"),
             Option(prompts["boot:timeout"], id="boot:timeout"),
+            Option("", disabled=True),
+            Option("  DESKTOP PROFILE", disabled=True),
+            Option(prompts["desktop:kde"], id="desktop:kde"),
+            Option(prompts["desktop:minimal"], id="desktop:minimal"),
             Option("", disabled=True),
             Option("  SHELL", disabled=True),
             Option(prompts["shell:bash"], id="shell:bash"),
@@ -1198,6 +1220,10 @@ class OptionsAndMirrorsScreen(Screen[None]):
             cur = cfg.boot_timeout
             nxt = timeouts[(timeouts.index(cur) + 1) % len(timeouts)] if cur in timeouts else 3
             cfg.boot_timeout = nxt
+        elif oid.startswith("desktop:"):
+            new_profile: DesktopProfile = oid.split(":", 1)[1]  # type: ignore[assignment]
+            if new_profile != cfg.desktop_profile:
+                cfg.apply_desktop_profile(new_profile, self.installer_app.catalog)
         elif oid.startswith("shell:"):
             cfg.shell = oid.split(":", 1)[1]  # type: ignore[assignment]
         elif oid.startswith("aur:"):
@@ -1280,7 +1306,7 @@ class OptionsAndMirrorsScreen(Screen[None]):
 
 
 # ---------------------------------------------------------------------------
-# Screen 6: Curated Packages (Collapsible Locked Core) + Official Search
+# Screen 6: Curated Packages (Profile-Aware + Collapsible Core) + Search
 # ---------------------------------------------------------------------------
 
 
@@ -1445,12 +1471,17 @@ class PackagesScreen(Screen[None]):
         ol.clear_options()
         catalog = self.installer_app.catalog
         cfg = self.installer_app.config
+        profile = cfg.desktop_profile
         q = filter_text.strip().lower()
 
         entries: list[Option] = []
 
         if not q:
-            locked_pkgs = [p for p in catalog.packages if p.required]
+            locked_pkgs = [
+                p
+                for p in catalog.packages
+                if p.required and catalog.is_package_visible(p, profile)
+            ]
             glyph = "[ - ]" if self._show_locked_core else "[ + ]"
             entries.append(
                 Option(
@@ -1475,6 +1506,8 @@ class PackagesScreen(Screen[None]):
                     )
 
             for group_id, group in catalog.groups.items():
+                if not catalog.is_group_visible(group_id, profile):
+                    continue
                 items = [pkg for pkg in catalog.by_group(group_id) if not pkg.required]
                 if not items:
                     continue
@@ -1492,6 +1525,8 @@ class PackagesScreen(Screen[None]):
         else:
             first_section = True
             for group_id, group in catalog.groups.items():
+                if not catalog.is_group_visible(group_id, profile):
+                    continue
                 items = [
                     pkg
                     for pkg in catalog.by_group(group_id)
@@ -1523,7 +1558,9 @@ class PackagesScreen(Screen[None]):
 
     def _update_total_count(self) -> None:
         cfg = self.installer_app.config
-        total = len(cfg.all_packages(self.installer_app.catalog.required_names))
+        catalog = self.installer_app.catalog
+        required = catalog.required_for(cfg.desktop_profile)
+        total = len(cfg.all_packages(required, catalog))
         custom_n = len(cfg.custom_packages)
         t = Text("\nTotal Selected: ")
         t.append(f"{total} packages", style="bold bright_green")
@@ -1531,17 +1568,19 @@ class PackagesScreen(Screen[None]):
         self.query_one("#pkg-count-footer", Static).update(t)
 
     def _inspect_curated_pkg(self, pkg_name: str) -> None:
+        profile = self.installer_app.config.desktop_profile
         if pkg_name == LOCKED_TOGGLE_ID:
-            req_count = len(self.installer_app.catalog.required_names)
+            req_count = len(self.installer_app.catalog.required_for(profile))
+            scope_note = (
+                "Contains essential Arch Linux, Intel HD 4000, and PipeWire core packages."
+                if profile == "minimal"
+                else "Contains essential Arch Linux, Intel HD 4000, PipeWire, and KDE Plasma core packages."
+            )
             t = Text()
             t.append("Required Core Packages\n", style="bold bright_yellow")
             t.append(f"Count  : {req_count} mandatory packages\n")
             t.append(f"State  : {'Expanded' if self._show_locked_core else 'Collapsed'}\n\n")
-            t.append(
-                "Contains essential Arch Linux, Intel HD 4000, PipeWire, and KDE Plasma "
-                "core dependencies that cannot be deselected.\n\n"
-                "Press Space or Enter to expand or collapse this list."
-            )
+            t.append(f"{scope_note}\n\nPress Space or Enter to expand or collapse this list.")
             self.query_one("#pkg-inspector", Static).update(t)
             return
 

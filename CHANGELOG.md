@@ -5,6 +5,17 @@ All notable changes to `my-arch-install` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-11-29
+
+### Added
+- Add `DESKTOP PROFILE` selector in Step 5 (`kde` minimal Plasma Wayland or `minimal` TTY-only without DE).
+- Keep hardware drivers (`intel-ucode`, `mesa`, `libva-intel-driver`), PipeWire audio stack (`pipewire`, `pipewire-alsa`, `pipewire-pulse`, `wireplumber`), `networkmanager`, and `zram-generator` in the `minimal` profile so future DE/WM installs need no base driver/audio setup.
+- Split `config/packages.toml` audio/font packages from KDE-only apps (`desktop_only = true`) and add `minimal_default` flags so optional packages and official repo search remain selectable in Step 6.
+- Show selected desktop profile in Step 7 review summary.
+
+### Fixed
+- Only enable `plasmalogin.service` when `desktop_profile == "kde"` so `minimal` installs boot cleanly to Arch TTY login.
+
 ## [0.4.0] - 2026-11-26
 
 ### Added

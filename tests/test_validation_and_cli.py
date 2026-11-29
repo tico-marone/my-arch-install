@@ -62,9 +62,14 @@ class SummaryAndCliTests(unittest.TestCase):
         summary = format_install_summary(cfg, catalog)
         self.assertIn("arch-desktop", summary)
         self.assertIn("zsh (Zinit + Starship + fzf + Atuin)", summary)
+        self.assertIn("KDE Plasma Minimal (Wayland)", summary)
         self.assertIn("linux-zen", summary)
         self.assertIn("timeout=0s, silent=True", summary)
         self.assertIn("htop", summary)
+
+        cfg.apply_desktop_profile("minimal", catalog)
+        min_summary = format_install_summary(cfg, catalog)
+        self.assertIn("Minimal (TTY + Drivers & Audio)", min_summary)
 
         args = build_parser().parse_args(["--dry-run", "--theme", "ansi-dark"])
         self.assertTrue(args.dry_run)

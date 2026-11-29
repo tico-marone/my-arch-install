@@ -4,26 +4,39 @@
 title = "Base System & Kernel"
 description = "Core Arch Linux runtime, linux-zen kernel, storage tools, and networking."
 locked = true
+desktop_only = false
 
 [groups.hardware_intel]
 title = "Intel i7-3770 & HD 4000"
 description = "CPU microcode, Mesa OpenGL (crocus), and VA-API video acceleration for Ivy Bridge."
 locked = false
+desktop_only = false
+
+[groups.audio_and_fonts]
+title = "Audio (PipeWire) & Fonts"
+description = "PipeWire multimedia audio graph and base Unicode/UI fonts."
+locked = false
+desktop_only = false
 
 [groups.kde_core]
 title = "KDE Plasma Core"
 description = "Minimal Plasma Wayland shell, display manager, and desktop portals."
 locked = true
+desktop_only = true
 
-[groups.kde_recommended]
-title = "Desktop Essentials & Fonts"
-description = "PipeWire audio, Konsole, Dolphin, thumbnail plugins, and base fonts."
+[groups.kde_apps]
+title = "KDE Desktop Utilities"
+description = "Core KDE utilities (Konsole, Dolphin) and thumbnail plugins."
 locked = false
+desktop_only = true
 
 [groups.optional_apps]
 title = "Optional Applications"
-description = "Everyday desktop utilities."
+description = "Everyday applications and CLI tools."
 locked = false
+desktop_only = false
+
+# --- Base System & Kernel ---
 
 [[packages]]
 name = "base"
@@ -95,7 +108,7 @@ group = "base_system"
 required = true
 default = true
 summary = "Network connection management daemon and CLI tools."
-reason = "Manages Ethernet/network interfaces with Plasma integration."
+reason = "Manages Ethernet/network interfaces."
 
 [[packages]]
 name = "sudo"
@@ -105,6 +118,8 @@ required = true
 default = true
 summary = "Execute commands with elevated privileges."
 reason = "Provides wheel-group administrative privilege escalation."
+
+# --- Intel i7-3770 & HD 4000 ---
 
 [[packages]]
 name = "intel-ucode"
@@ -122,7 +137,7 @@ group = "hardware_intel"
 required = true
 default = true
 summary = "Open-source OpenGL implementation (includes Intel crocus driver)."
-reason = "Provides OpenGL hardware rendering for Intel HD 4000 and KWin Wayland."
+reason = "Provides OpenGL hardware rendering for Intel HD 4000."
 
 [[packages]]
 name = "libva-intel-driver"
@@ -130,6 +145,7 @@ repo = "extra"
 group = "hardware_intel"
 required = false
 default = true
+minimal_default = true
 summary = "VA-API driver for Intel G45 through Coffee Lake GPUs."
 reason = "Enables hardware video decoding on Intel HD 4000 (Ivy Bridge)."
 
@@ -150,6 +166,77 @@ required = false
 default = false
 summary = "Diagnostic utilities for VA-API (vainfo)."
 reason = "Optional tool to inspect active hardware video acceleration codecs."
+
+# --- Audio (PipeWire) & Fonts ---
+
+[[packages]]
+name = "pipewire"
+repo = "extra"
+group = "audio_and_fonts"
+required = true
+default = true
+summary = "Low-latency audio and video routing graph."
+reason = "Core audio backend and Wayland screen-capture transport."
+
+[[packages]]
+name = "pipewire-alsa"
+repo = "extra"
+group = "audio_and_fonts"
+required = false
+default = true
+minimal_default = true
+summary = "ALSA routing plugin for PipeWire."
+reason = "Routes ALSA-only applications through PipeWire."
+
+[[packages]]
+name = "pipewire-pulse"
+repo = "extra"
+group = "audio_and_fonts"
+required = true
+default = true
+summary = "PulseAudio compatibility server backed by PipeWire."
+reason = "Required by desktop audio applets and apps using the PulseAudio API."
+
+[[packages]]
+name = "wireplumber"
+repo = "extra"
+group = "audio_and_fonts"
+required = true
+default = true
+summary = "Session and policy manager for PipeWire."
+reason = "Selects default audio devices and manages stream routing."
+
+[[packages]]
+name = "noto-fonts"
+repo = "extra"
+group = "audio_and_fonts"
+required = false
+default = true
+minimal_default = false
+summary = "Google Noto Unicode font family."
+reason = "Covers Latin and international glyphs in desktop sessions and browsers."
+
+[[packages]]
+name = "noto-fonts-emoji"
+repo = "extra"
+group = "audio_and_fonts"
+required = false
+default = false
+minimal_default = false
+summary = "Color emoji font from Google Noto."
+reason = "Adds color emoji glyphs for browsers and desktop apps."
+
+[[packages]]
+name = "ttf-dejavu"
+repo = "extra"
+group = "audio_and_fonts"
+required = false
+default = true
+minimal_default = false
+summary = "DejaVu sans, serif, and monospace fonts."
+reason = "Reliable fallback UI and monospace font."
+
+# --- KDE Plasma Core ---
 
 [[packages]]
 name = "plasma-desktop"
@@ -295,46 +382,12 @@ default = true
 summary = "KDE hardware and system information viewer."
 reason = "Displays CPU, GPU, memory, and Plasma version details."
 
-[[packages]]
-name = "pipewire"
-repo = "extra"
-group = "kde_recommended"
-required = true
-default = true
-summary = "Low-latency audio and video routing graph."
-reason = "Core audio backend and Wayland screen-capture transport."
-
-[[packages]]
-name = "pipewire-alsa"
-repo = "extra"
-group = "kde_recommended"
-required = false
-default = true
-summary = "ALSA routing plugin for PipeWire."
-reason = "Routes ALSA-only applications through PipeWire."
-
-[[packages]]
-name = "pipewire-pulse"
-repo = "extra"
-group = "kde_recommended"
-required = true
-default = true
-summary = "PulseAudio compatibility server backed by PipeWire."
-reason = "Required by plasma-pa and applications using the PulseAudio API."
-
-[[packages]]
-name = "wireplumber"
-repo = "extra"
-group = "kde_recommended"
-required = true
-default = true
-summary = "Session and policy manager for PipeWire."
-reason = "Selects default audio devices and manages stream routing."
+# --- KDE Desktop Utilities ---
 
 [[packages]]
 name = "konsole"
 repo = "extra"
-group = "kde_recommended"
+group = "kde_apps"
 required = false
 default = true
 summary = "KDE terminal emulator."
@@ -343,7 +396,7 @@ reason = "Default terminal application integrated with Plasma and Dolphin."
 [[packages]]
 name = "dolphin"
 repo = "extra"
-group = "kde_recommended"
+group = "kde_apps"
 required = false
 default = true
 summary = "KDE file manager."
@@ -352,7 +405,7 @@ reason = "Graphical file manager for Plasma."
 [[packages]]
 name = "ffmpegthumbs"
 repo = "extra"
-group = "kde_recommended"
+group = "kde_apps"
 required = false
 default = true
 summary = "FFmpeg video thumbnail plugin for KDE."
@@ -361,38 +414,13 @@ reason = "Generates video file previews in Dolphin."
 [[packages]]
 name = "kdegraphics-thumbnailers"
 repo = "extra"
-group = "kde_recommended"
+group = "kde_apps"
 required = false
 default = true
 summary = "Graphics and PDF thumbnail plugins for KDE."
 reason = "Generates PDF and RAW image previews in Dolphin."
 
-[[packages]]
-name = "noto-fonts"
-repo = "extra"
-group = "kde_recommended"
-required = false
-default = true
-summary = "Google Noto Unicode font family."
-reason = "Covers Latin and international glyphs in Plasma and browsers."
-
-[[packages]]
-name = "noto-fonts-emoji"
-repo = "extra"
-group = "kde_recommended"
-required = false
-default = false
-summary = "Color emoji font from Google Noto."
-reason = "Adds color emoji glyphs for browsers and desktop apps."
-
-[[packages]]
-name = "ttf-dejavu"
-repo = "extra"
-group = "kde_recommended"
-required = false
-default = true
-summary = "DejaVu sans, serif, and monospace fonts."
-reason = "Reliable fallback UI and monospace font."
+# --- Optional Applications ---
 
 [[packages]]
 name = "firefox"
@@ -400,6 +428,7 @@ repo = "extra"
 group = "optional_apps"
 required = false
 default = true
+minimal_default = false
 summary = "Open-source web browser with native Wayland support."
 reason = "General-purpose desktop web browser."
 
@@ -409,6 +438,7 @@ repo = "extra"
 group = "optional_apps"
 required = false
 default = true
+minimal_default = false
 summary = "KDE graphical text editor with syntax highlighting."
 reason = "Graphical editor for code and configuration files."
 
@@ -418,6 +448,7 @@ repo = "extra"
 group = "optional_apps"
 required = false
 default = false
+minimal_default = false
 summary = "Extensible modal terminal text editor."
 reason = "Terminal-based editor."
 
@@ -427,6 +458,7 @@ repo = "extra"
 group = "optional_apps"
 required = false
 default = true
+minimal_default = false
 summary = "KDE graphical archive manager (zip, tar, 7z)."
 reason = "Adds extract and compress actions to Dolphin."
 
@@ -436,6 +468,7 @@ repo = "extra"
 group = "optional_apps"
 required = false
 default = true
+minimal_default = false
 summary = "Lightweight KDE image viewer."
 reason = "Basic image viewing without extra photo-suite overhead."
 
@@ -445,6 +478,7 @@ repo = "extra"
 group = "optional_apps"
 required = false
 default = true
+minimal_default = false
 summary = "KDE Wayland screenshot and screen-capture utility."
 reason = "Handles PrintScreen hotkeys and region capture."
 
@@ -454,6 +488,7 @@ repo = "extra"
 group = "optional_apps"
 required = false
 default = false
+minimal_default = false
 summary = "KDE universal document and PDF viewer."
 reason = "Dedicated lightweight PDF and EPUB reader."
 
@@ -463,6 +498,7 @@ repo = "extra"
 group = "optional_apps"
 required = false
 default = false
+minimal_default = false
 summary = "Fast system summary tool written in C."
 reason = "Displays OS, kernel, CPU, and GPU details in terminal."
 
@@ -472,5 +508,6 @@ repo = "extra"
 group = "optional_apps"
 required = false
 default = false
+minimal_default = false
 summary = "Interactive terminal resource monitor."
 reason = "Monitors CPU, RAM, disk, and network activity."

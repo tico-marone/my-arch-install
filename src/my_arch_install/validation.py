@@ -56,12 +56,24 @@ def validate_passwords(
 def format_install_summary(config: InstallConfig, catalog: PackageCatalog) -> str:
     """Build a concise plan summary for the review screen."""
     disk_str = config.target_disk.label if config.target_disk else "(none)"
-    all_pkgs = config.all_packages(catalog.required_names)
+    required = catalog.required_for(config.desktop_profile)
+    all_pkgs = config.all_packages(required, catalog)
     optional_curated = sorted(
-        p for p in config.selected_curated_packages if p not in catalog.required_names
+        p
+        for p in config.selected_curated_packages
+        if p not in required
+        and (
+            (item := catalog.by_name(p)) is None
+            or catalog.is_package_visible(item, config.desktop_profile)
+        )
     )
     custom_names = sorted(config.custom_packages.keys())
     shell_str = "zsh (Zinit + Starship + fzf + Atuin)" if config.shell == "zsh" else "bash (default)"
+    profile_str = (
+        "Minimal (TTY + Drivers & Audio)"
+        if config.desktop_profile == "minimal"
+        else "KDE Plasma Minimal (Wayland)"
+    )
 
     lines = [
         "IDENTITY & LOCALIZATION",
@@ -79,6 +91,7 @@ def format_install_summary(config: InstallConfig, catalog: PackageCatalog) -> st
         "  Swap            : zram (zstd)",
         "  Kernel          : linux-zen",
         f"  Bootloader      : systemd-boot (timeout={config.boot_timeout}s, silent={config.boot_silent})",
+        f"  Profile         : {profile_str}",
         "",
         "SYSTEM & PACKAGES",
         f"  pacman.conf     : Color={config.pacman.color}, Verbose={config.pacman.verbose_pkg_lists}, "
@@ -89,7 +102,7 @@ def format_install_summary(config: InstallConfig, catalog: PackageCatalog) -> st
         f"  Mirrors         : {config.mirrors.mode}"
         + (f" ({','.join(config.mirrors.countries)})" if config.mirrors.mode == "country" else ""),
         f"  AUR Helper      : {config.aur_helper}",
-        f"  Packages        : {len(all_pkgs)} total ({len(catalog.required_names)} core)",
+        f"  Packages        : {len(all_pkgs)} total ({len(required)} core)",
         f"  Optional        : {', '.join(optional_curated) if optional_curated else '(none)'}",
         f"  Custom (repo)   : {', '.join(custom_names) if custom_names else '(none)'}",
     ]

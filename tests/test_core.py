@@ -43,11 +43,25 @@ class CatalogTests(unittest.TestCase):
         catalog = load_catalog()
         self.assertIn("base_system", catalog.groups)
         self.assertIn("hardware_intel", catalog.groups)
+        self.assertIn("audio_and_fonts", catalog.groups)
         self.assertIn("kde_core", catalog.groups)
         self.assertIn("linux-zen", catalog.required_names)
         self.assertIn("plasma-login-manager", catalog.required_names)
         self.assertIn("libva-intel-driver", catalog.default_selected_names)
         self.assertNotIn("vulkan-intel", catalog.default_selected_names)
+
+        # Minimal profile excludes DE-only packages while preserving drivers & PipeWire
+        min_req = catalog.required_for("minimal")
+        min_def = catalog.default_selected_for("minimal")
+        self.assertIn("mesa", min_req)
+        self.assertIn("pipewire", min_req)
+        self.assertIn("wireplumber", min_req)
+        self.assertIn("libva-intel-driver", min_def)
+        self.assertNotIn("plasma-desktop", min_req)
+        self.assertNotIn("plasma-login-manager", min_req)
+        self.assertNotIn("konsole", min_def)
+        self.assertNotIn("firefox", min_def)
+
         for pkg in catalog.packages:
             self.assertTrue(pkg.summary)
             self.assertTrue(pkg.reason)
@@ -260,7 +274,7 @@ class RunnerAndInstallerTests(unittest.TestCase):
                     "htop": SearchedPackage("extra", "htop", "3.3-1", "Interactive process viewer")
                 },
             )
-            pkgs = cfg.all_packages(catalog.required_names)
+            pkgs = cfg.all_packages(catalog.required_names, catalog)
             for zpkg in ZSH_STACK_PACKAGES:
                 self.assertIn(zpkg, pkgs)
 
@@ -278,6 +292,7 @@ class RunnerAndInstallerTests(unittest.TestCase):
             self.assertIn("useradd -m -G wheel -s /usr/bin/zsh alex", cmds)
             self.assertIn("pkgfile --update", cmds)
             self.assertIn("git clone https://github.com/zdharma-continuum/zinit.git", cmds)
+            self.assertIn("systemctl enable NetworkManager.service systemd-timesyncd.service plasmalogin.service", cmds)
             self.assertIn("arch-chroot -S /mnt bootctl install", cmds)
             aur_chroots = [c for c in runner.recorded_commands if "my-arch-install-aur" in c]
             self.assertEqual(len(aur_chroots), 1)
@@ -297,6 +312,41 @@ class RunnerAndInstallerTests(unittest.TestCase):
             self.assertIn(SILENT_BOOT_PARAMS, log_text)
             self.assertNotIn("s3cr3t-test-pw", log_text)
             self.assertIn("[stdin redacted]", log_text)
+
+    def test_dry_run_minimal_tty_profile_excludes_de_keeps_drivers_and_optional(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = Path(tmp) / "minimal.log"
+            runner = CommandRunner(dry_run=True, log_path=log_file)
+            catalog = load_catalog()
+            cfg = InstallConfig(
+                hostname="arch-tty",
+                username="alex",
+                user_password="s3cr3t-test-pw",
+                shell="bash",
+                aur_helper="none",
+                target_disk=DiskInfo("sda", "/dev/sda", 256 * 1024**3, "SSD", "sata", False),
+            )
+            cfg.apply_desktop_profile("minimal", catalog)
+            # Toggle an optional package while in minimal mode
+            cfg.selected_curated_packages.add("neovim")
+
+            pkgs = cfg.all_packages(catalog.required_for("minimal"), catalog)
+            self.assertIn("mesa", pkgs)
+            self.assertIn("intel-ucode", pkgs)
+            self.assertIn("libva-intel-driver", pkgs)
+            self.assertIn("pipewire", pkgs)
+            self.assertIn("pipewire-alsa", pkgs)
+            self.assertIn("wireplumber", pkgs)
+            self.assertIn("neovim", pkgs)
+            self.assertNotIn("plasma-desktop", pkgs)
+            self.assertNotIn("plasma-login-manager", pkgs)
+            self.assertNotIn("konsole", pkgs)
+
+            ArchInstaller(cfg, catalog, runner).run()
+            cmds = "\n".join(runner.recorded_commands)
+            self.assertIn("useradd -m -G wheel -s /bin/bash alex", cmds)
+            self.assertNotIn("plasmalogin.service", cmds)
+            self.assertIn("systemctl enable NetworkManager.service systemd-timesyncd.service", cmds)
 
 
 if __name__ == "__main__":
