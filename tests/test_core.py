@@ -34,7 +34,12 @@ from my_arch_install.runner import (
     extract_error_summary,
     read_appended_log_lines,
 )
-from my_arch_install.system_probe import parse_locale_gen, parse_lsblk_disks, partition_paths
+from my_arch_install.system_probe import (
+    parse_locale_gen,
+    parse_lsblk_disks,
+    partition_paths,
+    suppress_console_kernel_logs,
+)
 from my_arch_install.zsh_setup import ZSH_STACK_PACKAGES
 
 
@@ -50,7 +55,6 @@ class CatalogTests(unittest.TestCase):
         self.assertIn("libva-intel-driver", catalog.default_selected_names)
         self.assertNotIn("vulkan-intel", catalog.default_selected_names)
 
-        # Minimal profile excludes DE-only packages while preserving drivers & PipeWire
         min_req = catalog.required_for("minimal")
         min_def = catalog.default_selected_for("minimal")
         self.assertIn("mesa", min_req)
@@ -72,6 +76,14 @@ class SystemProbeTests(unittest.TestCase):
         self.assertEqual(partition_paths("/dev/sda"), ("/dev/sda1", "/dev/sda2"))
         self.assertEqual(partition_paths("/dev/nvme0n1"), ("/dev/nvme0n1p1", "/dev/nvme0n1p2"))
         self.assertEqual(partition_paths("/dev/mmcblk0"), ("/dev/mmcblk0p1", "/dev/mmcblk0p2"))
+
+    def test_suppress_console_kernel_logs_restores_value(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_printk = Path(tmp) / "printk"
+            fake_printk.write_text("4\t4\t1\t7\n", encoding="utf-8")
+            with suppress_console_kernel_logs(enabled=True, target_level=3, printk_path=fake_printk):
+                self.assertEqual(fake_printk.read_text(encoding="utf-8"), "3 4 1 7\n")
+            self.assertEqual(fake_printk.read_text(encoding="utf-8"), "4\t4\t1\t7\n")
 
     def test_parse_lsblk_filters_protected_and_boot_children(self) -> None:
         raw = """
@@ -284,8 +296,9 @@ class RunnerAndInstallerTests(unittest.TestCase):
 
             self.assertTrue(any(e.overall_percent == 100.0 for e in events))
             cmds = "\n".join(runner.recorded_commands)
+            self.assertIn("mount -t ext4 /dev/sda2 /mnt", cmds)
             self.assertIn(
-                "mount --mkdir -o uid=0,gid=0,fmask=0077,dmask=0077 /dev/sda1 /mnt/boot",
+                "mount --mkdir -t vfat -o uid=0,gid=0,fmask=0077,dmask=0077 /dev/sda1 /mnt/boot",
                 cmds,
             )
             self.assertIn("pacstrap -K /mnt filesystem", cmds)
@@ -327,7 +340,6 @@ class RunnerAndInstallerTests(unittest.TestCase):
                 target_disk=DiskInfo("sda", "/dev/sda", 256 * 1024**3, "SSD", "sata", False),
             )
             cfg.apply_desktop_profile("minimal", catalog)
-            # Toggle an optional package while in minimal mode
             cfg.selected_curated_packages.add("neovim")
 
             pkgs = cfg.all_packages(catalog.required_for("minimal"), catalog)

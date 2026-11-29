@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -27,6 +29,40 @@ REQUIRED_LIVE_TOOLS = (
     "reflector",
     "blkid",
 )
+
+
+@contextmanager
+def suppress_console_kernel_logs(
+    *,
+    enabled: bool = True,
+    target_level: int = 3,
+    printk_path: Path = Path("/proc/sys/kernel/printk"),
+) -> Iterator[None]:
+    """Temporarily lower kernel console_loglevel so dmesg warnings do not corrupt TTY UI."""
+    if not enabled or not printk_path.exists():
+        yield
+        return
+
+    original: str | None = None
+    try:
+        original = printk_path.read_text(encoding="utf-8")
+        parts = original.split()
+        if parts and int(parts[0]) > target_level:
+            updated = " ".join([str(target_level), *parts[1:]]) + "\n"
+            printk_path.write_text(updated, encoding="utf-8")
+        else:
+            original = None
+    except (OSError, ValueError):
+        original = None
+
+    try:
+        yield
+    finally:
+        if original is not None:
+            try:
+                printk_path.write_text(original, encoding="utf-8")
+            except OSError:
+                pass
 
 
 def is_uefi_boot() -> tuple[bool, str]:

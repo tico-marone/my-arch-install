@@ -378,13 +378,15 @@ class ArchInstaller:
         esp_part, root_part = partition_paths(self.config.target_disk.path)
 
         self._emit(idx, StepState.RUNNING, f"Mounting {root_part} to {TARGET_ROOT}...", task_percent=40.0)
-        self.runner.run(["mount", root_part, str(TARGET_ROOT)])
+        self.runner.run(["mount", "-t", "ext4", root_part, str(TARGET_ROOT)])
 
         self._emit(idx, StepState.RUNNING, f"Mounting {esp_part} to {TARGET_BOOT}...", task_percent=80.0)
         self.runner.run(
             [
                 "mount",
                 "--mkdir",
+                "-t",
+                "vfat",
                 "-o",
                 "uid=0,gid=0,fmask=0077,dmask=0077",
                 esp_part,

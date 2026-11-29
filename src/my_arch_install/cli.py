@@ -8,7 +8,7 @@ import sys
 
 from . import __version__
 from .catalog import load_catalog
-from .system_probe import discover_disks, run_preflight
+from .system_probe import discover_disks, run_preflight, suppress_console_kernel_logs
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -87,5 +87,6 @@ def main(argv: list[str] | None = None) -> int:
         log_path=args.log_path,
         theme_preference=args.theme,
     )
-    app.run()
+    with suppress_console_kernel_logs(enabled=not args.dry_run):
+        app.run()
     return 0
